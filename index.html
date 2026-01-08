@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitHub Note Reader</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.3.0/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.263.0/lucide.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .markdown-body { line-height: 1.6; }
+        .markdown-body h1 { font-size: 1.875rem; font-weight: 700; margin-bottom: 1rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.5rem; }
+        .markdown-body h2 { font-size: 1.5rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: 0.75rem; }
+        .markdown-body p { margin-bottom: 1rem; }
+        .markdown-body code { background: #f3f4f6; padding: 0.2rem 0.4rem; border-radius: 0.25rem; font-size: 0.875em; }
+        .markdown-body pre { background: #1f2937; color: white; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; margin-bottom: 1rem; }
+        .markdown-body ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 1rem; }
+        
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+
+        .search-suggestion:hover { background-color: #f3f4f6; cursor: pointer; }
+        .active-note { border-left: 4px solid #3b82f6; background-color: #eff6ff; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900 h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+            <i data-lucide="book-open" class="text-blue-600 w-6 h-6"></i>
+            <h1 class="text-xl font-bold tracking-tight">NoteReader</h1>
+        </div>
+        
+        <div class="flex items-center gap-4">
+            <button onclick="toggleSettings()" class="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full transition-colors">
+                <i data-lucide="settings" class="w-5 h-5"></i>
+            </button>
+        </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden">
+        <!-- Sidebar -->
+        <aside class="w-80 border-r border-gray-200 bg-white flex flex-col shrink-0">
+            <!-- Search Bar -->
+            <div class="p-4 border-b border-gray-100 relative">
+                <div class="relative">
+                    <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"></i>
+                    <input 
+                        type="text" 
+                        id="searchInput"
+                        placeholder="Search notes..." 
+                        class="w-full pl-10 pr-4 py-2 bg-gray-100 border-none rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all outline-none"
+                        oninput="handleSearch(this.value)"
+                    >
+                </div>
+                <!-- Predictive Search Suggestions -->
+                <div id="suggestions" class="absolute left-4 right-4 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg hidden z-50 max-h-60 overflow-y-auto">
+                    <!-- Suggestions appear here -->
+                </div>
+            </div>
+
+            <!-- Note List -->
+            <div id="noteList" class="flex-1 overflow-y-auto py-2">
+                <div class="px-4 py-8 text-center text-gray-400 text-sm">
+                    <i data-lucide="loader-2" class="w-8 h-8 mx-auto mb-2 animate-spin"></i>
+                    <p>Loading your notes...</p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 overflow-y-auto bg-white p-8 md:p-12 lg:p-16">
+            <div id="content" class="max-w-3xl mx-auto markdown-body">
+                <div class="text-center py-20 text-gray-400">
+                    <i data-lucide="file-text" class="w-12 h-12 mx-auto mb-4 opacity-20"></i>
+                    <h2 class="text-xl font-medium text-gray-600">Select a note to begin</h2>
+                    <p>Notes are fetched directly from your GitHub repository.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="fixed inset-0 bg-black/50 hidden z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div class="p-6 border-b border-gray-100 flex justify-between items-center">
+                <h3 class="text-lg font-semibold">Repository Settings</h3>
+                <button onclick="toggleSettings()" class="text-gray-400 hover:text-gray-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">GitHub Username</label>
+                    <input id="githubUser" type="text" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. octocat">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Repository Name</label>
+                    <input id="githubRepo" type="text" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. my-notes">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Base Path (optional)</label>
+                    <input id="githubPath" type="text" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. docs/">
+                </div>
+            </div>
+            <div class="p-6 bg-gray-50 flex gap-3">
+                <button onclick="saveSettings()" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-medium hover:bg-blue-700 transition-colors">Save & Sync</button>
+                <button onclick="toggleSettings()" class="flex-1 bg-white border border-gray-300 text-gray-700 py-2 rounded-lg font-medium hover:bg-gray-50 transition-colors">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // App State
+        let config = {
+            user: localStorage.getItem('gh_user') || 'github',
+            repo: localStorage.getItem('gh_repo') || 'docs',
+            path: localStorage.getItem('gh_path') || ''
+        };
+        let allNotes = [];
+        let currentNotePath = null;
+
+        // Initialize Icons
+        lucide.createIcons();
+
+        // Load Initial Settings into inputs
+        document.getElementById('githubUser').value = config.user;
+        document.getElementById('githubRepo').value = config.repo;
+        document.getElementById('githubPath').value = config.path;
+
+        // Fetch notes on load
+        window.addEventListener('DOMContentLoaded', fetchNotesList);
+
+        async function fetchNotesList() {
+            const listContainer = document.getElementById('noteList');
+            const url = `https://api.github.com/repos/${config.user}/${config.repo}/contents/${config.path}`;
+            
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error('Repository not found or API limit reached');
+                const data = await response.json();
+                
+                // Filter for markdown files only
+                allNotes = data.filter(file => file.name.endsWith('.md') || file.name.endsWith('.markdown'));
+                
+                renderNoteList(allNotes);
+            } catch (err) {
+                listContainer.innerHTML = `
+                    <div class="p-6 text-center text-red-500 text-sm">
+                        <i data-lucide="alert-circle" class="w-8 h-8 mx-auto mb-2"></i>
+                        <p>${err.message}</p>
+                        <button onclick="toggleSettings()" class="mt-4 text-blue-600 underline">Update Settings</button>
+                    </div>
+                `;
+                lucide.createIcons();
+            }
+        }
+
+        function renderNoteList(notes) {
+            const listContainer = document.getElementById('noteList');
+            if (notes.length === 0) {
+                listContainer.innerHTML = '<div class="p-8 text-center text-gray-400">No notes found.</div>';
+                return;
+            }
+
+            listContainer.innerHTML = notes.map(note => `
+                <div 
+                    onclick="loadNote('${note.path}')"
+                    class="px-4 py-3 cursor-pointer hover:bg-gray-50 transition-colors group ${currentNotePath === note.path ? 'active-note' : ''}"
+                >
+                    <div class="flex items-center gap-3">
+                        <i data-lucide="file-text" class="w-4 h-4 text-gray-400 group-hover:text-blue-500"></i>
+                        <span class="text-sm font-medium truncate">${note.name.replace(/\.md$/, '')}</span>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        async function loadNote(path) {
+            currentNotePath = path;
+            const contentArea = document.getElementById('content');
+            contentArea.innerHTML = '<div class="animate-pulse space-y-4"><div class="h-8 bg-gray-100 rounded w-3/4"></div><div class="h-4 bg-gray-100 rounded"></div><div class="h-4 bg-gray-100 rounded"></div><div class="h-4 bg-gray-100 rounded w-5/6"></div></div>';
+            
+            // Refresh list to show active state
+            renderNoteList(allNotes);
+
+            try {
+                const url = `https://raw.githubusercontent.com/${config.user}/${config.repo}/main/${path}`;
+                const response = await fetch(url);
+                if (!response.ok) throw new Error('Failed to fetch content');
+                const text = await response.text();
+                
+                contentArea.innerHTML = marked.parse(text);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } catch (err) {
+                contentArea.innerHTML = `<p class="text-red-500">Error loading note: ${err.message}</p>`;
+            }
+        }
+
+        function handleSearch(query) {
+            const suggestions = document.getElementById('suggestions');
+            if (!query) {
+                suggestions.classList.add('hidden');
+                renderNoteList(allNotes);
+                return;
+            }
+
+            const filtered = allNotes.filter(note => 
+                note.name.toLowerCase().includes(query.toLowerCase())
+            );
+
+            // Update Side List
+            renderNoteList(filtered);
+
+            // Show Predictive Suggestions
+            if (filtered.length > 0) {
+                suggestions.innerHTML = filtered.slice(0, 5).map(note => `
+                    <div class="search-suggestion px-4 py-2 text-sm border-b border-gray-50 last:border-none" onclick="selectSuggestion('${note.path}')">
+                        <span class="font-medium text-blue-600">${note.name.replace(/\.md$/, '').substring(0, query.length)}</span>${note.name.replace(/\.md$/, '').substring(query.length)}
+                    </div>
+                `).join('');
+                suggestions.classList.remove('hidden');
+            } else {
+                suggestions.classList.add('hidden');
+            }
+        }
+
+        function selectSuggestion(path) {
+            document.getElementById('suggestions').classList.add('hidden');
+            document.getElementById('searchInput').value = '';
+            loadNote(path);
+        }
+
+        // Settings Logic
+        function toggleSettings() {
+            document.getElementById('settingsModal').classList.toggle('hidden');
+        }
+
+        function saveSettings() {
+            const user = document.getElementById('githubUser').value.trim();
+            const repo = document.getElementById('githubRepo').value.trim();
+            const path = document.getElementById('githubPath').value.trim();
+
+            if (!user || !repo) return;
+
+            localStorage.setItem('gh_user', user);
+            localStorage.setItem('gh_repo', repo);
+            localStorage.setItem('gh_path', path);
+
+            config = { user, repo, path };
+            toggleSettings();
+            fetchNotesList();
+        }
+
+        // Close suggestions when clicking outside
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#searchInput') && !e.target.closest('#suggestions')) {
+                document.getElementById('suggestions').classList.add('hidden');
+            }
+        });
+    </script>
+</body>
+</html>
